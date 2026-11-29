@@ -1,0 +1,246 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile and personal assistant settings.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the profile owner."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name shown in the app."
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional URL or data URI of the user's profile avatar."
+        },
+        "email": {
+          "type": "string",
+          "description": "Optional user email address."
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "enum": ["fr", "en", "es", "pt", "ln", "sw"],
+          "description": "Preferred conversation and voice language code."
+        },
+        "darkThemeEnabled": {
+          "type": "boolean",
+          "description": "Whether dark Violet & Noir mode is enabled."
+        },
+        "memoryEnabled": {
+          "type": "boolean",
+          "description": "Whether contextual smart memory is active."
+        },
+        "voiceAutoSpeak": {
+          "type": "boolean",
+          "description": "Whether assistant replies are automatically read aloud."
+        },
+        "voiceName": {
+          "type": "string",
+          "description": "Preferred Android TTS voice identifier."
+        },
+        "webSearchDefault": {
+          "type": "boolean",
+          "description": "Whether Google Search grounding is enabled by default."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of profile creation (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last profile update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "preferredLanguage",
+        "darkThemeEnabled",
+        "memoryEnabled",
+        "voiceAutoSpeak",
+        "voiceName",
+        "webSearchDefault",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "A chat thread owned by a user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "title": {
+          "type": "string",
+          "description": "Conversation title."
+        },
+        "lastMessagePreview": {
+          "type": "string",
+          "description": "Short preview of the latest message."
+        },
+        "messageCount": {
+          "type": "integer",
+          "description": "Total number of messages in the conversation."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when conversation was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest message or rename."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "lastMessagePreview",
+        "messageCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "An individual message inside a user's conversation.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "assistant"],
+          "description": "Message author role."
+        },
+        "text": {
+          "type": "string",
+          "description": "Markdown/plain text content of the message."
+        },
+        "attachmentNames": {
+          "type": "string",
+          "description": "List of attached file or image names."
+        },
+        "hasImageAttachment": {
+          "type": "boolean",
+          "description": "True when user included image attachments."
+        },
+        "hasGeneratedImage": {
+          "type": "boolean",
+          "description": "True when assistant generated an image."
+        },
+        "generatedImageBase64": {
+          "type": "string",
+          "description": "Optional compressed JPEG base64 preview of generated image."
+        },
+        "usedWebSearch": {
+          "type": "boolean",
+          "description": "True when Google Search grounding was used."
+        },
+        "sourceTitles": {
+          "type": "string",
+          "description": "List of grounded web source titles."
+        },
+        "sourceUrls": {
+          "type": "string",
+          "description": "List of grounded web source URLs."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of message creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "userId",
+        "role",
+        "text",
+        "attachmentNames",
+        "hasImageAttachment",
+        "hasGeneratedImage",
+        "usedWebSearch",
+        "sourceTitles",
+        "sourceUrls",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MemoryItem": {
+      "title": "MemoryItem",
+      "description": "A persistent contextual memory item belonging to a user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "content": {
+          "type": "string",
+          "description": "Remembered fact or preference."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["identity", "preference", "project", "goal", "language", "general"],
+          "description": "Category of the memory."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether this memory is currently active in AI context."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of memory creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last memory edit."
+        }
+      },
+      "required": [
+        "userId",
+        "content",
+        "category",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile and Radja AI preferences isolated per user."
+    },
+    "/users/{userId}/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Saved chat conversations owned by the user."
+    },
+    "/users/{userId}/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Messages belonging to a user's conversation."
+    },
+    "/users/{userId}/memories/{memoryId}": {
+      "schema": { "$ref": "#/entities/MemoryItem" },
+      "description": "Smart Memory facts and preferences isolated per user."
+    }
+  }
+}

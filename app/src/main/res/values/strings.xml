@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">Radja AI</string>
+    <string name="welcome_greeting">Bonjour ! Comment puis-je t\'aider aujourd\'hui ?</string>
+    <string name="sign_in_google">Continuer avec Google</string>
+    <string name="new_chat">Nouvelle conversation</string>
+    <string name="send_message">Envoyer</string>
+    <string name="voice_input">Dicter un message</string>
+    <string name="attach_file">Joindre un fichier</string>
+    <string name="open_camera">Prendre une photo</string>
+    <string name="open_gallery">Choisir des photos</string>
+    <string name="web_search">Recherche Internet</string>
+    <string name="image_gen">Générer une image</string>
+    <string name="live_voice">Mode vocal en direct</string>
+    <string name="memory_title">Mémoire</string>
+    <string name="settings_title">Profil &amp; Paramètres</string>
+    <string name="sign_out">Se déconnecter</string>
+</resources>

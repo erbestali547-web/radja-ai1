@@ -1,0 +1,6 @@
+{
+  "name": "Radja AI",
+  "description": "Assistant IA multimodal intelligent avec chat en temps réel, conversation vocale, analyse d'images et de documents, recherche Internet et mémoire contextuelle.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
