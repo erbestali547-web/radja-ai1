@@ -209,6 +209,84 @@ object AttachmentHelper {
         }
     }
 
+    private const val HOME_PREFS_NAME = "radja_home_prefs"
+    private const val KEY_HOME_BANNER_PATH = "home_banner_path"
+    private const val HOME_BANNER_FILENAME = "radja_home_banner.jpg"
+
+    suspend fun saveHomeBannerImage(context: Context, uri: Uri): Result<String> =
+        withContext(Dispatchers.IO) {
+            try {
+                val reportedSize = queryFileSize(context, uri)
+                if (reportedSize != null && reportedSize > MAX_IMAGE_FILE_BYTES) {
+                    return@withContext Result.failure(
+                        IllegalArgumentException("L'image dépasse la limite de 20 Mo.")
+                    )
+                }
+                val bitmap = decodeScaledBitmap(context, uri, 1600)
+                    ?: return@withContext Result.failure(
+                        IllegalArgumentException("Impossible de lire cette image.")
+                    )
+                saveHomeBannerBitmap(context, bitmap)
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
+
+    fun saveHomeBannerBitmap(context: Context, bitmap: Bitmap): Result<String> {
+        return try {
+            val scaled = scaleBitmapIfNeeded(bitmap, 1600)
+            val targetFile = File(context.filesDir, HOME_BANNER_FILENAME)
+            val tmpFile = File(context.filesDir, "$HOME_BANNER_FILENAME.tmp")
+            tmpFile.outputStream().use { out ->
+                if (!scaled.compress(Bitmap.CompressFormat.JPEG, 88, out)) {
+                    return Result.failure(IllegalStateException("Échec de l'enregistrement de l'image."))
+                }
+            }
+            if (targetFile.exists()) {
+                targetFile.delete()
+            }
+            if (!tmpFile.renameTo(targetFile)) {
+                tmpFile.copyTo(targetFile, overwrite = true)
+                tmpFile.delete()
+            }
+            context.getSharedPreferences(HOME_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_HOME_BANNER_PATH, targetFile.absolutePath)
+                .apply()
+            Result.success(targetFile.absolutePath)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    fun loadSavedHomeBannerPath(context: Context): String? {
+        val prefs = context.getSharedPreferences(HOME_PREFS_NAME, Context.MODE_PRIVATE)
+        val saved = prefs.getString(KEY_HOME_BANNER_PATH, null)
+        if (!saved.isNullOrBlank()) {
+            val file = File(saved)
+            if (file.exists() && file.length() > 0L) {
+                return saved
+            }
+        }
+        val fallbackFile = File(context.filesDir, HOME_BANNER_FILENAME)
+        return if (fallbackFile.exists() && fallbackFile.length() > 0L) {
+            fallbackFile.absolutePath
+        } else {
+            null
+        }
+    }
+
+    fun decodeFileBitmap(path: String?): Bitmap? {
+        if (path.isNullOrBlank()) return null
+        return try {
+            val file = File(path)
+            if (!file.exists() || file.length() == 0L) return null
+            BitmapFactory.decodeFile(file.absolutePath)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     fun decodeBase64Bitmap(base64: String?): Bitmap? {
         if (base64.isNullOrBlank()) return null
         return try {

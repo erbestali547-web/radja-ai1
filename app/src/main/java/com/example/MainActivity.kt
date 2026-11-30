@@ -195,7 +195,11 @@ private fun AuthenticatedRadjaApp(currentUserId: String) {
                             onStartDictation = viewModel::startDictation,
                             onStopDictation = viewModel::stopDictation,
                             onToggleSpeakMessage = viewModel::toggleMessageSpeech,
-                            onClearBanners = viewModel::clearBannerMessages
+                            onClearBanners = viewModel::clearBannerMessages,
+                            userProfile = userProfile,
+                            conversations = conversations,
+                            onSelectConversation = viewModel::selectConversation,
+                            onOpenMemory = { navController.navigate(ROUTE_MEMORY) }
                         )
                     }
 

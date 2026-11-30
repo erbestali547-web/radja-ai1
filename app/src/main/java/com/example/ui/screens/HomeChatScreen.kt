@@ -8,19 +8,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,20 +24,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Menu
-import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.School
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -57,21 +42,19 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -79,6 +62,8 @@ import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.data.media.AttachmentHelper
 import com.example.data.model.ChatMessage
+import com.example.data.model.Conversation
+import com.example.data.model.UserProfile
 import com.example.ui.components.ChatComposer
 import com.example.ui.components.MessageBubble
 import com.example.ui.components.StreamingAssistantBubble
@@ -87,49 +72,7 @@ import com.example.ui.theme.VioletPrimaryBright
 import com.example.ui.viewmodel.ChatUiExtras
 import com.example.ui.viewmodel.UiState
 import com.example.voice.VoiceUiStatus
-
-private data class PromptSuggestion(
-    val icon: ImageVector,
-    val title: String,
-    val prompt: String,
-    val enableWeb: Boolean = false,
-    val enableImage: Boolean = false
-)
-
-private val DefaultSuggestions = listOf(
-    PromptSuggestion(
-        icon = Icons.Rounded.Lightbulb,
-        title = "Expliquer simplement",
-        prompt = "Explique-moi la physique quantique de façon simple avec des exemples du quotidien."
-    ),
-    PromptSuggestion(
-        icon = Icons.Rounded.Code,
-        title = "Assistant code",
-        prompt = "Écris une fonction Kotlin propre avec coroutines pour télécharger et mettre en cache des données JSON."
-    ),
-    PromptSuggestion(
-        icon = Icons.Rounded.School,
-        title = "Aide aux devoirs",
-        prompt = "Aide-moi à résoudre étape par étape l'équation : 2x² - 5x + 2 = 0."
-    ),
-    PromptSuggestion(
-        icon = Icons.Rounded.Public,
-        title = "Actualités Web",
-        prompt = "Quelles sont les dernières avancées technologiques en intelligence artificielle cette semaine ?",
-        enableWeb = true
-    ),
-    PromptSuggestion(
-        icon = Icons.Rounded.AutoAwesome,
-        title = "Créer une image",
-        prompt = "Une ville futuriste africaine la nuit avec des lumières violettes et néon, style cinéma ultra détaillé.",
-        enableImage = true
-    ),
-    PromptSuggestion(
-        icon = Icons.Rounded.Description,
-        title = "Rédiger & corriger",
-        prompt = "Rédige un e-mail professionnel clair et convaincant pour présenter un nouveau projet."
-    )
-)
+import kotlinx.coroutines.launch
 
 @Composable
 fun HomeChatScreen(
@@ -153,13 +96,48 @@ fun HomeChatScreen(
     onStopDictation: () -> Unit,
     onToggleSpeakMessage: (ChatMessage) -> Unit,
     onClearBanners: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    userProfile: UserProfile? = null,
+    conversations: List<Conversation> = emptyList(),
+    onSelectConversation: (String) -> Unit = {},
+    onOpenMemory: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var inputText by rememberSaveable { mutableStateOf("") }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val listState = rememberLazyListState()
+
+    var savedBannerPath by remember {
+        mutableStateOf(AttachmentHelper.loadSavedHomeBannerPath(context))
+    }
+    var bannerVersion by remember { mutableIntStateOf(0) }
+    val bannerBitmap = remember(savedBannerPath, bannerVersion) {
+        AttachmentHelper.decodeFileBitmap(savedBannerPath)
+    }
+
+    // Photo Picker pour changer la bannière d'accueil (sauvegardée localement)
+    val homeBannerPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val res = AttachmentHelper.saveHomeBannerImage(context, uri)
+                res.onSuccess { path ->
+                    savedBannerPath = path
+                    bannerVersion++
+                    Toast.makeText(context, "Photo d'accueil mise à jour !", Toast.LENGTH_SHORT).show()
+                }.onFailure { err ->
+                    Toast.makeText(
+                        context,
+                        err.localizedMessage ?: "Impossible d'importer la photo.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+    }
 
     // Photo Picker (zero-permission Play-compliant multiple image picker)
     val galleryLauncher = rememberLauncherForActivityResult(
@@ -447,6 +425,18 @@ fun HomeChatScreen(
                 is UiState.Success -> {
                     if (messages.isEmpty() && !extras.isGenerating) {
                         HomeWelcomeEmptyState(
+                            bannerBitmap = bannerBitmap,
+                            userProfile = userProfile,
+                            conversations = conversations,
+                            onPickBannerImage = {
+                                homeBannerPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
+                            onNewChat = onNewChat,
+                            onOpenLiveVoice = { runWithMicPermission { onOpenLiveVoice() } },
+                            onOpenMemory = onOpenMemory,
+                            onSelectConversation = onSelectConversation,
                             onSelectSuggestion = { suggestion ->
                                 if (!extras.isGenerating) {
                                     if (suggestion.enableWeb && !extras.webSearchEnabled) {
@@ -499,139 +489,6 @@ fun HomeChatScreen(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun HomeWelcomeEmptyState(
-    onSelectSuggestion: (PromptSuggestion) -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Box(
-            modifier = Modifier
-                .size(84.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .border(
-                    width = 1.5.dp,
-                    brush = Brush.linearGradient(
-                        listOf(VioletPrimaryBright, VioletPrimary.copy(alpha = 0.25f))
-                    ),
-                    shape = RoundedCornerShape(24.dp)
-                )
-                .background(MaterialTheme.colorScheme.surface),
-            contentAlignment = Alignment.Center
-        ) {
-            Image(
-                painter = painterResource(id = R.drawable.img_radja_logo),
-                contentDescription = "Logo Radja AI",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(24.dp))
-            )
-        }
-
-        Spacer(modifier = Modifier.height(18.dp))
-
-        Text(
-            text = "Bonjour ! Comment puis-je t'aider aujourd'hui ?",
-            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-            color = MaterialTheme.colorScheme.onBackground,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.widthIn(max = 520.dp)
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Text(
-            text = "Posez une question, envoyez une photo ou un PDF, activez la recherche Internet ou parlez en direct.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.widthIn(max = 460.dp)
-        )
-
-        Spacer(modifier = Modifier.height(26.dp))
-
-        Column(
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.widthIn(max = 680.dp)
-        ) {
-            DefaultSuggestions.chunked(2).forEach { pair ->
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    pair.forEach { suggestion ->
-                        SuggestionCard(
-                            suggestion = suggestion,
-                            onClick = { onSelectSuggestion(suggestion) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SuggestionCard(
-    suggestion: PromptSuggestion,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-        modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
-            .border(
-                1.dp,
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
-                RoundedCornerShape(18.dp)
-            )
-            .clickable(onClick = onClick)
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(VioletPrimary.copy(alpha = 0.2f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = suggestion.icon,
-                    contentDescription = null,
-                    tint = VioletPrimaryBright,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            Text(
-                text = suggestion.title,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = suggestion.prompt,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }

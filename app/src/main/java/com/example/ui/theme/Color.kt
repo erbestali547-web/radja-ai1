@@ -26,6 +26,10 @@ val ErrorCoral = Color(0xFFFB7185)
 val ErrorContainerDark = Color(0xFF4C0519)
 val EmeraldSuccess = Color(0xFF34D399)
 
+val GoldPrimary = Color(0xFFD4AF37)
+val GoldBright = Color(0xFFFACC15)
+val GoldSoft = Color(0xFFFDE68A)
+
 // Radja AI — Clean Light Palette (optional toggle in Settings)
 val LightBackground = Color(0xFFF7F5FC)
 val LightSurface = Color(0xFFFFFFFF)

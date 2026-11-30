@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -491,5 +492,93 @@ class RadjaChatTest {
         assertFalse(vm.extras.value.isGenerating)
         assertEquals(null, vm.extras.value.waitStatus)
         assertEquals(0, ai.enrichmentCalls)
+    }
+
+    @Test
+    fun homeWelcomeBannerAvatarActionsHistoryAndPersistenceWorkProperly() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val sourceFile = java.io.File(context.cacheDir, "test_school_group.jpg")
+        val sampleBmp = Bitmap.createBitmap(800, 440, Bitmap.Config.ARGB_8888)
+        sampleBmp.eraseColor(android.graphics.Color.MAGENTA)
+        sourceFile.outputStream().use { sampleBmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+
+        val saveRes = kotlinx.coroutines.runBlocking {
+            com.example.data.media.AttachmentHelper.saveHomeBannerImage(
+                context,
+                android.net.Uri.fromFile(sourceFile)
+            )
+        }
+        assertTrue(saveRes.isSuccess)
+        val persistedPath = com.example.data.media.AttachmentHelper.loadSavedHomeBannerPath(context)
+        assertEquals(saveRes.getOrNull(), persistedPath)
+        val decoded = com.example.data.media.AttachmentHelper.decodeFileBitmap(persistedPath)
+        assertTrue(decoded != null && decoded.width > 0 && decoded.height > 0)
+
+        var newChatClicked = false
+        var memoryClicked = false
+        var selectedConvId: String? = null
+        val sampleConversations = listOf(
+            Conversation(
+                id = "conv_lubumbashi",
+                userId = "user-1",
+                title = "Projet Lubumbashi",
+                lastMessagePreview = "Voici le plan complet..."
+            )
+        )
+
+        val vm = RadjaViewModel(InMemoryChatRepository(), TestAiGateway { _, _ -> "ok" }, FakeVoiceController(), "user-1")
+        composeRule.setContent {
+            RadjaAiTheme(darkTheme = true) {
+                val messagesState = vm.messagesState.collectAsStateWithLifecycle().value
+                val extras = vm.extras.collectAsStateWithLifecycle().value
+                val voiceStatus = vm.voiceStatus.collectAsStateWithLifecycle().value
+                HomeChatScreen(
+                    conversationTitle = "Radja AI",
+                    messagesState = messagesState,
+                    extras = extras,
+                    voiceStatus = voiceStatus,
+                    showDrawerMenuButton = true,
+                    onOpenDrawer = {},
+                    onNewChat = { newChatClicked = true },
+                    onOpenLiveVoice = {},
+                    onSendMessage = {},
+                    onStopGeneration = {},
+                    onRegenerate = {},
+                    onToggleWebSearch = {},
+                    onToggleImageGenMode = {},
+                    onAddImageAttachment = {},
+                    onAddDocumentAttachment = {},
+                    onRemoveAttachment = {},
+                    onStartDictation = {},
+                    onStopDictation = {},
+                    onToggleSpeakMessage = {},
+                    onClearBanners = {},
+                    userProfile = UserProfile(userId = "user-1", displayName = "Ninho Deben's"),
+                    conversations = sampleConversations,
+                    onSelectConversation = { selectedConvId = it },
+                    onOpenMemory = { memoryClicked = true }
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("home_banner_image").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Ninho Deben's 👑").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("RADJA AI - Lubumbashi").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("home_profile_avatar").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Ninho Deben's").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Roi de Radja").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("change_home_banner_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("📸 Changer ma photo d'accueil").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("home_new_chat_button").performScrollTo().performClick()
+        assertTrue(newChatClicked)
+
+        composeRule.onNodeWithText("Conversation vocale en direct").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("home_memory_button").performScrollTo().performClick()
+        assertTrue(memoryClicked)
+
+        composeRule.onNodeWithText("Historique").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Projet Lubumbashi").performScrollTo().performClick()
+        assertEquals("conv_lubumbashi", selectedConvId)
     }
 }
