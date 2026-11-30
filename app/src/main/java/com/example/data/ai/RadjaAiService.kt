@@ -201,8 +201,16 @@ fun mapGeminiErrorToUserMessage(throwable: Throwable): String {
             combinedMsg.contains("unauthenticated") ||
             combinedMsg.contains("permission_denied") ||
             combinedMsg.contains("401") ||
-            combinedMsg.contains("403") ->
-            "Clé API invalide ou accès Firebase refusé (App Check). Vérifiez la configuration côté serveur."
+            combinedMsg.contains("403") -> {
+            val detail = chain.mapNotNull { it.message?.trim()?.takeIf { m -> m.isNotEmpty() } }
+                .firstOrNull()
+                ?.take(160)
+            if (detail != null) {
+                "Clé API invalide ou accès Firebase refusé (App Check). Vérifiez la configuration côté serveur. ($detail)"
+            } else {
+                "Clé API invalide ou accès Firebase refusé (App Check). Vérifiez la configuration côté serveur."
+            }
+        }
 
         isRateLimitError(throwable) -> {
             val retrySec = extractRetryDelayMs(throwable)?.let { (it + 999L) / 1000L }
