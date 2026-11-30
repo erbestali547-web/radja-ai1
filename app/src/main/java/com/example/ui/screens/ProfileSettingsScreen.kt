@@ -57,12 +57,25 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import android.widget.Toast
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import com.example.core.activeAppCheckModeLabel
+import com.example.core.diagnoseAppCheckToken
+import com.example.core.getOrCreatePhoneDebugSecret
+import com.example.core.isPhoneDebugModeEnabled
+import com.example.core.setPhoneDebugModeEnabled
 import com.example.data.model.SupportedLanguage
 import com.example.data.model.UserProfile
 import com.example.ui.components.UserAvatarThumb
 import com.example.ui.theme.VioletPrimary
 import com.example.ui.theme.VioletPrimaryBright
 import com.example.voice.VoiceUiStatus
+import kotlinx.coroutines.launch
 
 @Composable
 fun ProfileSettingsScreen(
@@ -83,9 +96,16 @@ fun ProfileSettingsScreen(
     BackHandler { onBack() }
 
     val profile = userProfile ?: UserProfile()
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
     var displayName by remember(profile.displayName) { mutableStateOf(profile.displayName) }
     var selectedPhotoUri by remember { mutableStateOf<Uri?>(null) }
     var showVoicePicker by remember { mutableStateOf(false) }
+    var phoneDebugMode by remember { mutableStateOf(isPhoneDebugModeEnabled(context)) }
+    var debugSecret by remember { mutableStateOf(if (phoneDebugMode) getOrCreatePhoneDebugSecret(context) else "") }
+    var appCheckDiagResult by remember { mutableStateOf<String?>(null) }
+    var isTestingAppCheck by remember { mutableStateOf(false) }
 
     LaunchedEffect(profile.displayName) {
         displayName = profile.displayName
@@ -337,6 +357,111 @@ fun ProfileSettingsScreen(
                                 } else {
                                     "Voix : ${profile.voiceName.substringAfterLast("-")}"
                                 }
+                            )
+                        }
+                    }
+                }
+
+                // App Check (Téléphone) Diagnostic & Debug Token
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Rounded.Security,
+                                contentDescription = null,
+                                tint = VioletPrimaryBright
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Sécurité Firebase App Check",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                        }
+                        Text(
+                            text = "Mode actif : $activeAppCheckModeLabel",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        SettingsSwitchRow(
+                            title = "Mode Debug App Check (téléphone)",
+                            subtitle = "Active un jeton local à autoriser dans Firebase Console -> App Check si reCAPTCHA est refusé sur un APK installé manuellement",
+                            checked = phoneDebugMode,
+                            onCheckedChange = { enabled ->
+                                phoneDebugMode = enabled
+                                debugSecret = setPhoneDebugModeEnabled(context, enabled)
+                                appCheckDiagResult = null
+                            }
+                        )
+
+                        if (phoneDebugMode && debugSecret.isNotBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                ) {
+                                    Text(
+                                        text = debugSecret,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = VioletPrimaryBright,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    IconButton(
+                                        onClick = {
+                                            clipboard.setText(AnnotatedString(debugSecret))
+                                            Toast.makeText(context, "Jeton Debug copié", Toast.LENGTH_SHORT).show()
+                                        }
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.ContentCopy,
+                                            contentDescription = "Copier le jeton Debug"
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                if (!isTestingAppCheck) {
+                                    isTestingAppCheck = true
+                                    scope.launch {
+                                        appCheckDiagResult = diagnoseAppCheckToken()
+                                        isTestingAppCheck = false
+                                    }
+                                }
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp)
+                                .testTag("test_appcheck_button")
+                        ) {
+                            Text(
+                                if (isTestingAppCheck) "Test App Check en cours..." else "Tester le jeton App Check"
+                            )
+                        }
+
+                        appCheckDiagResult?.let { diag ->
+                            Text(
+                                text = diag,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }

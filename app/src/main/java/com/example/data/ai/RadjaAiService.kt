@@ -54,6 +54,11 @@ class EmptyAiResponseException(
     message: String = "Radja AI a renvoyé une réponse vide."
 ) : IllegalStateException(message)
 
+class RadjaAuthOrAppCheckException(
+    message: String,
+    cause: Throwable
+) : Exception(message, cause)
+
 class ImageGenerationUnavailableException(
     message: String = "La génération d'images est temporairement indisponible sur le forfait gratuit (les modèles d'image Gemini nécessitent la facturation Blaze). Le chat, la recherche Web gratuite, la voix, les photos et les PDF restent disponibles."
 ) : IllegalStateException(message)
@@ -202,11 +207,13 @@ fun mapGeminiErrorToUserMessage(throwable: Throwable): String {
             combinedMsg.contains("permission_denied") ||
             combinedMsg.contains("401") ||
             combinedMsg.contains("403") -> {
-            val detail = chain.mapNotNull { it.message?.trim()?.takeIf { m -> m.isNotEmpty() } }
-                .firstOrNull()
-                ?.take(160)
-            if (detail != null) {
-                "Clé API invalide ou accès Firebase refusé (App Check). Vérifiez la configuration côté serveur. ($detail)"
+            val detail = chain
+                .mapNotNull { it.message?.trim()?.takeIf { m -> m.isNotEmpty() } }
+                .distinct()
+                .joinToString(" | ")
+                .take(260)
+            if (detail.isNotEmpty()) {
+                "Clé API invalide ou accès Firebase refusé (App Check). Vérifiez la configuration côté serveur. [$detail]"
             } else {
                 "Clé API invalide ou accès Firebase refusé (App Check). Vérifiez la configuration côté serveur."
             }
@@ -491,14 +498,19 @@ class RadjaAiService(
                     throw e
                 } catch (e: Exception) {
                     lastRequestCompletedAtMs = System.currentTimeMillis()
-                    lastError = e
+                    val appCheckDiag = diagnoseAppCheckToken()
                     Log.e(
                         TAG,
                         "ERREUR GEMINI [Tentative $attempt/$maxAttempts - $modeLabel] : ${formatErrorChain(e)}",
                         e
                     )
                     e.printStackTrace()
-                    Log.e(TAG, "Diagnostic App Check (tentative $attempt) : ${diagnoseAppCheckToken()}")
+                    Log.e(TAG, "Diagnostic App Check (tentative $attempt) : $appCheckDiag")
+                    lastError = if (isFatalNonRetryableError(e)) {
+                        RadjaAuthOrAppCheckException(appCheckDiag, e)
+                    } else {
+                        e
+                    }
                     if (isFatalNonRetryableError(e)) {
                         Log.w(TAG, "Erreur non réessayable détectée ; arrêt immédiat sans consommer de quota supplémentaire.")
                         break
@@ -509,11 +521,12 @@ class RadjaAiService(
 
         if (!succeeded) {
             val err = lastError
-            val details = err?.let { formatErrorChain(it) } ?: "Erreur inconnue"
-            if (err is TimeoutCancellationException) {
+            val unwrapped = (err as? RadjaAuthOrAppCheckException)?.cause ?: err
+            val details = unwrapped?.let { formatErrorChain(it) } ?: "Erreur inconnue"
+            if (unwrapped is TimeoutCancellationException) {
                 throw RadjaTimeoutException(
                     "Délai dépassé (${attemptTimeoutMs / 1000}s) ($details)",
-                    err
+                    unwrapped
                 )
             }
             throw err ?: IllegalStateException("Radja AI n'a reçu aucune réponse du modèle.")
