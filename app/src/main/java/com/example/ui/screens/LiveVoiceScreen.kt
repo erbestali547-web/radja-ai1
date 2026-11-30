@@ -186,11 +186,19 @@ fun LiveVoiceScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = "RADJA LIVE",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = VioletPrimaryBright
-                    )
+                    Column {
+                        Text(
+                            text = "RADJA LIVE",
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            color = VioletPrimaryBright
+                        )
+                        Text(
+                            text = "Langue vocale : ${currentLanguage.label} (${currentLanguage.bcp47})",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("live_voice_active_language")
+                        )
+                    }
                     IconButton(
                         onClick = { showVoicePicker = true },
                         modifier = Modifier

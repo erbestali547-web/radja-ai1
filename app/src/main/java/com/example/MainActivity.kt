@@ -203,7 +203,7 @@ private fun AuthenticatedRadjaApp(currentUserId: String) {
                         LiveVoiceScreen(
                             extras = extras,
                             voiceStatus = voiceStatus,
-                            currentLanguage = SupportedLanguage.fromCode(userProfile?.preferredLanguage),
+                            currentLanguage = extras.liveVoiceLanguage,
                             onSelectLanguage = viewModel::setLiveLanguage,
                             onSelectVoice = viewModel::selectVoice,
                             onStartOrRetryListening = viewModel::retryLiveListen,

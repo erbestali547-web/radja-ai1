@@ -186,6 +186,13 @@ class RadjaVoiceController(context: Context) : VoiceAssistantController {
     override fun setLanguage(language: SupportedLanguage) {
         activeLanguage = language
         if (ttsReady) {
+            val currentSelected = _status.value.selectedVoiceName
+            if (currentSelected.isNotBlank()) {
+                val match = tts?.voices?.firstOrNull { it.name == currentSelected }
+                if (match != null && !match.locale.language.equals(language.code, ignoreCase = true)) {
+                    _status.value = _status.value.copy(selectedVoiceName = "")
+                }
+            }
             applyLanguageToTts(language)
             refreshAvailableVoices(language)
         }
@@ -205,9 +212,29 @@ class RadjaVoiceController(context: Context) : VoiceAssistantController {
         val locale = Locale.forLanguageTag(language.bcp47)
         val res = tts?.setLanguage(locale)
         if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
-            // Fallback gracefully to French or default locale if Lingala/Swahili TTS pack is absent
-            val fallback = if (language == SupportedLanguage.LN) Locale.FRENCH else Locale.ENGLISH
-            tts?.setLanguage(fallback)
+            val langOnlyRes = tts?.setLanguage(Locale(language.code))
+            if (langOnlyRes == TextToSpeech.LANG_MISSING_DATA || langOnlyRes == TextToSpeech.LANG_NOT_SUPPORTED) {
+                val fallback = if (language == SupportedLanguage.LN) Locale.FRENCH else Locale.ENGLISH
+                tts?.setLanguage(fallback)
+            }
+        }
+        val selected = _status.value.selectedVoiceName
+        val voices = runCatching { tts?.voices }.getOrNull().orEmpty()
+        val selectedMatchesLang = selected.isNotBlank() && voices.any {
+            it.name == selected && it.locale.language.equals(language.code, ignoreCase = true)
+        }
+        if (!selectedMatchesLang) {
+            val preferredVoice = voices
+                .filter { it.locale.language.equals(language.code, ignoreCase = true) }
+                .sortedWith(
+                    compareByDescending<Voice> { it.locale.toLanguageTag().equals(language.bcp47, ignoreCase = true) }
+                        .thenByDescending { !it.isNetworkConnectionRequired }
+                        .thenBy { it.name }
+                )
+                .firstOrNull()
+            if (preferredVoice != null) {
+                tts?.voice = preferredVoice
+            }
         }
     }
 
@@ -344,6 +371,7 @@ class RadjaVoiceController(context: Context) : VoiceAssistantController {
                     )
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE, language.bcp47)
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language.bcp47)
+                    putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, true)
                     putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                     putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
                 }
@@ -395,8 +423,12 @@ class RadjaVoiceController(context: Context) : VoiceAssistantController {
         onSpeechFinishedCallback = onDone
         activeLanguage = language
         applyLanguageToTts(language)
-        if (_status.value.selectedVoiceName.isNotBlank()) {
-            selectVoice(_status.value.selectedVoiceName)
+        val selectedVoice = _status.value.selectedVoiceName
+        if (selectedVoice.isNotBlank()) {
+            val match = runCatching { tts?.voices }.getOrNull()?.firstOrNull { it.name == selectedVoice }
+            if (match != null && match.locale.language.equals(language.code, ignoreCase = true)) {
+                tts?.voice = match
+            }
         }
 
         currentSpeechText = cleanText

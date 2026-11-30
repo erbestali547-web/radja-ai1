@@ -86,6 +86,7 @@ data class ChatUiExtras(
     val errorMessage: String? = null,
     val infoMessage: String? = null,
     val liveVoicePhase: LiveVoicePhase = LiveVoicePhase.IDLE,
+    val liveVoiceLanguage: SupportedLanguage = SupportedLanguage.FR,
     val liveUserTranscript: String = "",
     val liveAssistantReply: String = "",
     val liveSessionActive: Boolean = false
@@ -539,13 +540,18 @@ class RadjaViewModel(
                 var finalSources: List<WebSource> = emptyList()
 
                 Log.d(TAG, "Envoi unique vers Gemini (convId=$convId, isNewConv=$isNewConv, history=${historySnapshot.size}, webSearch=$useWebSearch)")
+                val replyLanguage = if (fromVoice) {
+                    _extras.value.liveVoiceLanguage
+                } else {
+                    SupportedLanguage.fromCode(profile.preferredLanguage)
+                }
                 aiService.streamChatResponse(
                     userPrompt = userDisplayText,
                     history = historySnapshot,
                     attachments = attachments,
                     activeMemories = currentMemories(),
                     memoryEnabled = profile.memoryEnabled,
-                    preferredLanguage = SupportedLanguage.fromCode(profile.preferredLanguage),
+                    preferredLanguage = replyLanguage,
                     userName = profile.displayName,
                     useWebSearch = useWebSearch
                 ).collect { update ->
@@ -885,9 +891,11 @@ class RadjaViewModel(
 
     fun startLiveVoiceSession() {
         voiceController.clearError()
+        voiceController.setLanguage(SupportedLanguage.FR)
         _extras.value = _extras.value.copy(
             liveSessionActive = true,
             liveVoicePhase = LiveVoicePhase.LISTENING,
+            liveVoiceLanguage = SupportedLanguage.FR,
             liveUserTranscript = "",
             liveAssistantReply = "",
             errorMessage = null
@@ -912,7 +920,8 @@ class RadjaViewModel(
         if (!_extras.value.liveSessionActive) return
         if (_extras.value.liveVoicePhase == LiveVoicePhase.MUTED) return
 
-        val lang = SupportedLanguage.fromCode(currentProfile().preferredLanguage)
+        val lang = _extras.value.liveVoiceLanguage
+        voiceController.setLanguage(lang)
         _extras.value = _extras.value.copy(liveVoicePhase = LiveVoicePhase.LISTENING)
         voiceController.startListening(
             language = lang,
@@ -927,6 +936,7 @@ class RadjaViewModel(
                     fromVoice = true,
                     onAssistantReplyReady = { reply ->
                         if (!_extras.value.liveSessionActive) return@sendMessage
+                        val speakLang = _extras.value.liveVoiceLanguage
                         _extras.value = _extras.value.copy(
                             liveVoicePhase = LiveVoicePhase.SPEAKING,
                             liveAssistantReply = reply
@@ -934,7 +944,7 @@ class RadjaViewModel(
                         voiceController.speak(
                             text = reply,
                             messageId = "live_turn",
-                            language = SupportedLanguage.fromCode(currentProfile().preferredLanguage),
+                            language = speakLang,
                             onDone = {
                                 viewModelScope.launch {
                                     if (_extras.value.liveSessionActive &&
@@ -994,6 +1004,7 @@ class RadjaViewModel(
     }
 
     fun setLiveLanguage(language: SupportedLanguage) {
+        _extras.value = _extras.value.copy(liveVoiceLanguage = language)
         voiceController.setLanguage(language)
         val profile = currentProfile()
         viewModelScope.launch {

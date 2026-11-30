@@ -114,9 +114,12 @@ class RadjaFeaturesTest {
 
         var lastOnResult: ((String) -> Unit)? = null
         var lastOnError: ((String) -> Unit)? = null
+        var lastLanguage: SupportedLanguage? = null
         var startCount = 0
 
-        override fun setLanguage(language: SupportedLanguage) {}
+        override fun setLanguage(language: SupportedLanguage) {
+            lastLanguage = language
+        }
         override fun selectVoice(voiceName: String) {}
         override fun startListening(
             language: SupportedLanguage,
@@ -124,6 +127,7 @@ class RadjaFeaturesTest {
             onError: ((String) -> Unit)?
         ) {
             startCount++
+            lastLanguage = language
             lastOnResult = onResult
             lastOnError = onError
             _status.value = _status.value.copy(isListening = true, voiceError = null)
@@ -350,6 +354,8 @@ class RadjaFeaturesTest {
         val vm = RadjaViewModel(MinimalRepo(), failingAi, voice, "u1")
         vm.startLiveVoiceSession()
         assertEquals(LiveVoicePhase.LISTENING, vm.extras.value.liveVoicePhase)
+        assertEquals(SupportedLanguage.FR, vm.extras.value.liveVoiceLanguage)
+        assertEquals(SupportedLanguage.FR, voice.lastLanguage)
 
         // Simule erreur reconnaissance vocale (ex. silence / pas de mot) -> doit sortir de LISTENING -> IDLE
         voice.simulateSpeechError("Aucune parole détectée.")
